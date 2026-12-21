@@ -1,0 +1,380 @@
+
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MARS POTATO CRISIS</title>
+<style>
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  overflow: hidden;
+  background: #170b09;
+  font-family: Arial, sans-serif;
+  color: white;
+}
+canvas { display: block; }
+#hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  padding: 24px;
+}
+.panel {
+  background: rgba(15,10,10,.78);
+  border: 1px solid #bd6547;
+  border-radius: 10px;
+  padding: 14px 18px;
+  width: 260px;
+  margin-bottom: 12px;
+}
+.title {
+  color: #ff9b65;
+  font-weight: bold;
+  font-size: 20px;
+  letter-spacing: 2px;
+}
+.bar {
+  height: 13px;
+  background: #38211b;
+  border-radius: 20px;
+  overflow: hidden;
+  margin-top: 8px;
+}
+#pressure {
+  width: 0%;
+  height: 100%;
+  background: #ff593d;
+  transition: width .3s;
+}
+#score {
+  font-size: 28px;
+  color: #ffd18c;
+  font-weight: bold;
+}
+#message {
+  position: absolute;
+  top: 48%;
+  left: 50%;
+  transform: translate(-50%,-50%);
+  text-align: center;
+  width: 90%;
+  text-shadow: 0 2px 10px black;
+  font-size: 19px;
+}
+#start {
+  pointer-events: auto;
+  position: fixed;
+  inset: 0;
+  background: rgba(15,5,5,.88);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+#start button {
+  background: #e45c37;
+  color: white;
+  border: 0;
+  padding: 16px 32px;
+  font-size: 20px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+#warning { color: #ff543e; font-weight: bold; }
+#crosshair {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  font-size: 24px;
+  transform: translate(-50%,-50%);
+}
+#hint {
+  position: absolute;
+  bottom: 25px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(0,0,0,.65);
+  padding: 12px 20px;
+  border-radius: 8px;
+}
+</style>
+</head>
+<body>
+
+<div id="hud">
+  <div class="panel">
+    <div class="title">MARS POTATO CRISIS</div>
+    <div>火星崩塌指數</div>
+    <div class="bar"><div id="pressure"></div></div>
+    <div id="percent">0% / 100%</div>
+    <div id="warning">火星目前安全</div>
+  </div>
+
+  <div class="panel">
+    <div>已經採摘的馬鈴薯</div>
+    <div id="score">0 KG</div>
+    <div>火星剩餘馬鈴薯：<span id="remaining">0</span></div>
+  </div>
+
+  <div id="crosshair">+</div>
+  <div id="hint">WASD 移動　|　E 採摘　|　SHIFT 奔跑</div>
+  <div id="message"></div>
+</div>
+
+<div id="start">
+  <div>
+    <h1 style="color:#ff8559;font-size:38px">
+      🚀 MARS POTATO CRISIS
+    </h1>
+    <p>馬鈴薯正在壓垮火星！</p>
+    <p>你必須不停採摘馬鈴薯，拯救整個星球。</p>
+    <p>WASD 移動・滑鼠轉向・E 採摘</p>
+    <button id="play">開始拯救火星</button>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from
+'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xb85b3c);
+scene.fog = new THREE.Fog(0xb85b3c, 35, 110);
+
+const camera = new THREE.PerspectiveCamera(
+  75, window.innerWidth/window.innerHeight, .1, 200
+);
+camera.position.set(0, 1.7, 5);
+
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(window.innerWidth,window.innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled = true;
+document.body.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xffd4ae,0x54251c,2));
+
+const sun = new THREE.DirectionalLight(0xffc18e,2.5);
+sun.position.set(-20,35,15);
+sun.castShadow = true;
+scene.add(sun);
+
+// 火星地面
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(200,200,50,50),
+  new THREE.MeshStandardMaterial({
+    color:0x9c4330,
+    roughness:1
+  })
+);
+ground.rotation.x = -Math.PI/2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+// 隨機岩石
+for(let i=0;i<100;i++){
+  const rock = new THREE.Mesh(
+    new THREE.DodecahedronGeometry(
+      .3+Math.random()*1.2,0
+    ),
+    new THREE.MeshStandardMaterial({color:0x71382c})
+  );
+  rock.position.set(
+    (Math.random()-.5)*100,
+    .2,
+    (Math.random()-.5)*100
+  );
+  rock.rotation.set(Math.random(),Math.random(),Math.random());
+  rock.castShadow = true;
+  scene.add(rock);
+}
+
+// 遠方火星山脈
+for(let i=0;i<18;i++){
+  const mountain = new THREE.Mesh(
+    new THREE.ConeGeometry(4+Math.random()*6,8+Math.random()*12,5),
+    new THREE.MeshStandardMaterial({color:0x713629})
+  );
+  mountain.position.set(
+    (i-9)*11,
+    3,
+    -45-Math.random()*10
+  );
+  scene.add(mountain);
+}
+
+// 馬鈴薯
+const potatoes = [];
+const potatoGeometry = new THREE.SphereGeometry(.38,12,10);
+const potatoMaterial = new THREE.MeshStandardMaterial({
+  color:0xb58a4f,
+  roughness:1
+});
+
+function spawnPotato(){
+  const potato = new THREE.Mesh(potatoGeometry,potatoMaterial);
+  potato.position.set(
+    (Math.random()-.5)*55,
+    .35,
+    (Math.random()-.5)*55
+  );
+  potato.scale.set(
+    1.2,
+    .85,
+    .95
+  );
+  potato.castShadow = true;
+  scene.add(potato);
+  potatoes.push(potato);
+}
+
+// 初始馬鈴薯
+for(let i=0;i<25;i++) spawnPotato();
+
+// 控制
+const keys = {};
+let yaw = 0;
+let pitch = 0;
+let started = false;
+let gameOver = false;
+let score = 0;
+let pressure = 0;
+
+document.addEventListener('keydown',e=>{
+  keys[e.code] = true;
+  if(e.code === 'KeyE') harvest();
+});
+document.addEventListener('keyup',e=>keys[e.code]=false);
+
+document.addEventListener('mousemove',e=>{
+  if(!started || document.pointerLockElement !== document.body) return;
+  yaw -= e.movementX*.002;
+  pitch -= e.movementY*.002;
+  pitch = Math.max(-1.4,Math.min(1.4,pitch));
+  camera.rotation.order = 'YXZ';
+  camera.rotation.y = yaw;
+  camera.rotation.x = pitch;
+});
+
+document.getElementById('play').onclick=()=>{
+  if(gameOver){
+    location.reload();
+    return;
+  }
+  started = true;
+  document.getElementById('start').style.display='none';
+  document.body.requestPointerLock();
+};
+
+// 採摘
+function harvest(){
+  if(!started || gameOver) return;
+
+  let nearest = null;
+  let distance = 3.2;
+
+  for(const potato of potatoes){
+    const d = camera.position.distanceTo(potato.position);
+    if(d<distance){
+      distance=d;
+      nearest=potato;
+    }
+  }
+
+  if(nearest){
+    scene.remove(nearest);
+    potatoes.splice(potatoes.indexOf(nearest),1);
+    score++;
+    pressure = Math.max(0,pressure-2.5);
+    updateHUD();
+  }
+}
+
+// 更新畫面資訊
+function updateHUD(){
+  document.getElementById('score').textContent=score+' KG';
+  document.getElementById('remaining').textContent=potatoes.length;
+  document.getElementById('pressure').style.width=pressure+'%';
+  document.getElementById('percent').textContent=
+    Math.floor(pressure)+'% / 100%';
+
+  const warning=document.getElementById('warning');
+  if(pressure>75){
+    warning.textContent='⚠ 火星正在崩塌！快採摘！';
+  }else if(pressure>40){
+    warning.textContent='注意！馬鈴薯重量過高！';
+  }else{
+    warning.textContent='火星目前安全';
+  }
+}
+
+// 遊戲循環
+let lastSpawn = 0;
+let lastTime = 0;
+
+function animate(time){
+  requestAnimationFrame(animate);
+
+  const delta=Math.min((time-lastTime)/1000,.05);
+  lastTime=time;
+
+  if(started && !gameOver){
+    const speed=keys.ShiftLeft?10:5;
+    const direction=new THREE.Vector3();
+
+    if(keys.KeyW) direction.z-=1;
+    if(keys.KeyS) direction.z+=1;
+    if(keys.KeyA) direction.x-=1;
+    if(keys.KeyD) direction.x+=1;
+
+    direction.normalize();
+    direction.applyAxisAngle(new THREE.Vector3(0,1,0),yaw);
+
+    camera.position.x+=direction.x*speed*delta;
+    camera.position.z+=direction.z*speed*delta;
+
+    camera.position.x=Math.max(-95,Math.min(95,camera.position.x));
+    camera.position.z=Math.max(-95,Math.min(95,camera.position.z));
+
+    // 馬鈴薯持續生長，火星壓力增加
+    pressure += delta*1.5;
+    
+    // 定時長出新馬鈴薯
+    if(time-lastSpawn>4000){
+      spawnPotato();
+      pressure += 1;
+      lastSpawn=time;
+    }
+
+    updateHUD();
+
+    if(pressure>=100){
+      pressure=100;
+      gameOver=true;
+      document.exitPointerLock();
+      document.getElementById('start').style.display='flex';
+      document.getElementById('start').innerHTML=`
+        <div>
+          <h1 style="color:#ff3d28">💥 火星被壓垮了！</h1>
+          <h2>人類失去了火星！</h2>
+          <p>你總共採摘了 ${score} 顆馬鈴薯。</p>
+          <button onclick="location.reload()">重新拯救火星</button>
+        </div>`;
+    }
+  }
+
+  renderer.render(scene,camera);
+}
+
+requestAnimationFrame(animate);
+
+window.addEventListener('resize',()=>{
+  camera.aspect=window.innerWidth/window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth,window.innerHeight);
+});
+</script>
+</body>
+</html>
