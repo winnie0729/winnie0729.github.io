@@ -1,0 +1,397 @@
+
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MARS POTATO - 火星馬鈴薯農夫</title>
+<style>
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  overflow: hidden;
+  background: #160d0b;
+  font-family: Arial, sans-serif;
+  color: white;
+}
+#game { position: fixed; inset: 0; }
+#hud {
+  position: fixed;
+  top: 18px;
+  left: 18px;
+  z-index: 2;
+  background: #190e0dcc;
+  padding: 15px 20px;
+  border: 1px solid #d87945;
+  border-radius: 12px;
+  line-height: 1.8;
+}
+#hud strong { color: #ffb36b; }
+#crosshair {
+  position: fixed;
+  left: 50%; top: 50%;
+  transform: translate(-50%,-50%);
+  font-size: 25px;
+  z-index: 2;
+  pointer-events: none;
+}
+#message {
+  position: fixed;
+  left: 50%; bottom: 12%;
+  transform: translateX(-50%);
+  background: #1b100de8;
+  padding: 14px 24px;
+  border-radius: 12px;
+  text-align: center;
+  z-index: 3;
+  border: 1px solid #d87945;
+  min-width: 240px;
+}
+#start {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  background: linear-gradient(#220e0bd9,#100807ee);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  padding: 24px;
+}
+#start h1 {
+  font-size: clamp(36px,8vw,68px);
+  color: #ffad65;
+  margin: 0 0 10px;
+}
+#start p { line-height: 1.8; }
+button {
+  background: #e66b32;
+  border: 0;
+  padding: 15px 35px;
+  border-radius: 9px;
+  color: white;
+  font-size: 19px;
+  font-weight: bold;
+  cursor: pointer;
+}
+#tip {
+  position: fixed;
+  bottom: 12px;
+  left: 12px;
+  color: #fff9;
+  font-size: 12px;
+  z-index: 2;
+}
+</style>
+</head>
+<body>
+<div id="game"></div>
+
+<div id="hud">
+  <strong>🚀 MARS POTATO</strong><br>
+  🥔 馬鈴薯：<span id="count">0</span><br>
+  ⭐ 分數：<span id="score">0</span><br>
+  🌍 地點：火星農場
+</div>
+
+<div id="crosshair">+</div>
+<div id="message">準備好開始火星農場生活了嗎？</div>
+<div id="tip">WASD 移動・滑鼠轉向・E 採收・ESC 暫停</div>
+
+<div id="start">
+  <h1>🥔 MARS POTATO</h1>
+  <h2>火星馬鈴薯農夫</h2>
+  <p>
+    歡迎來到火星！<br>
+    你的任務是收集火星上的馬鈴薯。<br><br>
+    WASD：移動<br>
+    滑鼠：轉動視角<br>
+    E：採收馬鈴薯
+  </p>
+  <button id="play">開始遊戲</button>
+  <p style="font-size:12px;color:#aaa">第一人稱 3D 火星農場</p>
+</div>
+
+<script type="module">
+import * as THREE from
+'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xb95835);
+scene.fog = new THREE.Fog(0xb95835, 25, 100);
+
+const camera = new THREE.PerspectiveCamera(
+  75, innerWidth/innerHeight, 0.1, 200
+);
+camera.position.set(0,1.7,8);
+
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled = true;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+document.querySelector('#game').appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xffd5ad,0x52251a,2));
+
+const sun = new THREE.DirectionalLight(0xffd2a1,3);
+sun.position.set(-20,30,15);
+sun.castShadow = true;
+scene.add(sun);
+
+// 火星地面
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(200,200,40,40),
+  new THREE.MeshStandardMaterial({color:0x9b4228,roughness:1})
+);
+ground.rotation.x = -Math.PI/2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+// 隨機地面岩石
+for(let i=0;i<180;i++){
+  const rock = new THREE.Mesh(
+    new THREE.DodecahedronGeometry(
+      0.15+Math.random()*0.55,0
+    ),
+    new THREE.MeshStandardMaterial({
+      color:[0x713222,0x8d3e27,0xb45b38][i%3],
+      roughness:1
+    })
+  );
+  rock.position.set(
+    (Math.random()-.5)*90,
+    .1,
+    (Math.random()-.5)*90
+  );
+  rock.scale.y=.4+Math.random();
+  rock.castShadow=true;
+  scene.add(rock);
+}
+
+// 遠方火星山脈
+for(let i=0;i<14;i++){
+  const mountain=new THREE.Mesh(
+    new THREE.ConeGeometry(5+Math.random()*8,8+Math.random()*13,5),
+    new THREE.MeshStandardMaterial({color:0x743323})
+  );
+  mountain.position.set(
+    (i-7)*12,
+    3,
+    -48-Math.random()*10
+  );
+  scene.add(mountain);
+}
+
+// 火星天空中的太陽
+const sunBall = new THREE.Mesh(
+  new THREE.SphereGeometry(3,24,24),
+  new THREE.MeshBasicMaterial({color:0xffd18a})
+);
+sunBall.position.set(-28,25,-65);
+scene.add(sunBall);
+
+// 馬鈴薯農作物
+const potatoes=[];
+const potatoMaterial=new THREE.MeshStandardMaterial({
+  color:0xc28a49,roughness:1
+});
+const leafMaterial=new THREE.MeshStandardMaterial({
+  color:0x64833b,roughness:1
+});
+
+function createPlant(x,z){
+  const group=new THREE.Group();
+
+  // 植物莖
+  const stem=new THREE.Mesh(
+    new THREE.CylinderGeometry(.045,.07,.8,7),
+    leafMaterial
+  );
+  stem.position.y=.45;
+  group.add(stem);
+
+  // 葉子
+  for(let i=0;i<5;i++){
+    const leaf=new THREE.Mesh(
+      new THREE.SphereGeometry(.25,8,6),
+      leafMaterial
+    );
+    leaf.scale.set(1.4,.35,.6);
+    leaf.position.set(
+      Math.cos(i*1.25)*.28,
+      .55+i*.07,
+      Math.sin(i*1.25)*.28
+    );
+    leaf.rotation.z=Math.cos(i)*.3;
+    group.add(leaf);
+  }
+
+  // 土裡露出的馬鈴薯
+  for(let i=0;i<3;i++){
+    const potato=new THREE.Mesh(
+      new THREE.SphereGeometry(.22,12,10),
+      potatoMaterial
+    );
+    potato.scale.set(1.2,.8,.9);
+    potato.position.set(
+      (Math.random()-.5)*.48,
+      .12,
+      (Math.random()-.5)*.48
+    );
+    group.add(potato);
+  }
+
+  group.position.set(x,0,z);
+  group.userData.available=true;
+  scene.add(group);
+  potatoes.push(group);
+}
+
+for(let x=-12;x<=12;x+=3){
+  for(let z=-20;z<=8;z+=3){
+    createPlant(x+(Math.random()-.5),z+(Math.random()-.5));
+  }
+}
+
+// 玩家控制
+const keys={};
+let yaw=0,pitch=0;
+let playing=false;
+let collected=0;
+let score=0;
+
+addEventListener('keydown',e=>{
+  keys[e.code]=true;
+  if(e.code==='KeyE') harvest();
+});
+addEventListener('keyup',e=>keys[e.code]=false);
+
+document.addEventListener('mousemove',e=>{
+  if(document.pointerLockElement===renderer.domElement){
+    yaw-=e.movementX*.002;
+    pitch-=e.movementY*.002;
+    pitch=Math.max(-1.35,Math.min(1.35,pitch));
+  }
+});
+
+camera.rotation.order='YXZ';
+
+function harvest(){
+  if(!playing)return;
+
+  let target=null;
+  let best=Infinity;
+  const direction=new THREE.Vector3();
+  camera.getWorldDirection(direction);
+
+  for(const plant of potatoes){
+    if(!plant.userData.available)continue;
+
+    const to=new THREE.Vector3(
+      plant.position.x-camera.position.x,
+      0,
+      plant.position.z-camera.position.z
+    );
+    const distance=to.length();
+
+    if(distance>3.8 || distance<.1)continue;
+    to.normalize();
+
+    const forward=new THREE.Vector3(direction.x,0,direction.z).normalize();
+    const facing=forward.dot(to);
+
+    if(facing>.82 && distance<best){
+      target=plant;
+      best=distance;
+    }
+  }
+
+  if(target){
+    target.userData.available=false;
+    target.visible=false;
+
+    collected++;
+    score+=10;
+
+    document.querySelector('#count').textContent=collected;
+    document.querySelector('#score').textContent=score;
+    document.querySelector('#message').textContent=
+      '🥔 採收成功！ +10 分！';
+
+    setTimeout(()=>{
+      target.visible=true;
+      target.userData.available=true;
+    },6000);
+  }else{
+    document.querySelector('#message').textContent=
+      '請靠近馬鈴薯植物，對準它再按 E！';
+  }
+}
+
+// 遊戲開始
+document.querySelector('#play').addEventListener('click',()=>{
+  playing=true;
+  document.querySelector('#start').style.display='none';
+  renderer.domElement.requestPointerLock();
+});
+
+document.addEventListener('pointerlockchange',()=>{
+  if(document.pointerLockElement!==renderer.domElement){
+    if(playing){
+      document.querySelector('#start').style.display='flex';
+      document.querySelector('#play').textContent='繼續遊戲';
+    }
+  }else{
+    document.querySelector('#start').style.display='none';
+  }
+});
+
+// 遊戲主迴圈
+const clock=new THREE.Clock();
+
+function animate(){
+  requestAnimationFrame(animate);
+  const dt=Math.min(clock.getDelta(),.05);
+
+  camera.rotation.set(pitch,yaw,0);
+
+  if(playing && document.pointerLockElement===renderer.domElement){
+    const forward=new THREE.Vector3(
+      -Math.sin(yaw),0,-Math.cos(yaw)
+    );
+    const right=new THREE.Vector3(
+      Math.cos(yaw),0,-Math.sin(yaw)
+    );
+    const move=new THREE.Vector3();
+
+    if(keys.KeyW)move.add(forward);
+    if(keys.KeyS)move.sub(forward);
+    if(keys.KeyD)move.add(right);
+    if(keys.KeyA)move.sub(right);
+
+    if(move.length()>0){
+      move.normalize().multiplyScalar(7*dt);
+      camera.position.add(move);
+    }
+
+    camera.position.x=Math.max(-45,Math.min(45,camera.position.x));
+    camera.position.z=Math.max(-45,Math.min(45,camera.position.z));
+    camera.position.y=1.7;
+  }
+
+  renderer.render(scene,camera);
+}
+
+animate();
+
+addEventListener('resize',()=>{
+  camera.aspect=innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+});
+</script>
+</body>
+</html>
